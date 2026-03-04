@@ -1,0 +1,383 @@
+<!doctype html>
+<html lang="lv">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Nogabali → ievade → tabula → PDF</title>
+
+  <!-- jsPDF + AutoTable -->
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
+
+  <style>
+    :root{ --grid:#000; --header:#f2f2f2; --font:13px/1.2 Arial, Helvetica, sans-serif; }
+    body{ margin:16px; font:var(--font); color:#111; }
+
+    .toolbar{ display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin:10px 0; }
+    button{ padding:6px 10px; border:1px solid #bbb; background:#fff; border-radius:8px; cursor:pointer; }
+    button:hover{ background:#f7f7f7; }
+
+    /* ===== Forma ===== */
+    .formCard{ border:2px solid #000; padding:14px; max-width:560px; background:#fff; }
+    .gridForm{ display:grid; grid-template-columns: 1fr 220px; gap:10px 14px; align-items:center; }
+    .gridForm label{ font-size:14px; }
+    .gridForm input{
+      height:28px; padding:2px 8px; border:2px solid #000; border-radius:3px;
+      font-size:14px; width:100%; box-sizing:border-box;
+    }
+    .formActions{
+      margin-top:14px; border:2px solid #000; padding:12px;
+      display:flex; gap:10px; align-items:center; flex-wrap:wrap;
+    }
+    .note{ color:#555; margin-left:auto; }
+
+    /* PDF faila nosaukums */
+    .pdfNameWrap{ display:flex; gap:8px; align-items:center; }
+    .pdfNameWrap input{
+      height:30px; padding:2px 8px; border:1px solid #bbb; border-radius:8px; font-size:13px;
+      min-width: 260px;
+    }
+
+    /* ===== Tabula ===== */
+    .wrap{ border:1px solid var(--grid); overflow:auto; max-width:100%; background:#fff; }
+    table{ border-collapse:collapse; width:max-content; min-width:980px; }
+    th, td{ border:1px solid var(--grid); padding:4px 6px; height:24px; vertical-align:middle; white-space:nowrap; }
+    thead th{ position:sticky; top:0; background:var(--header); z-index:2; font-weight:700; text-align:center; }
+    .sticky-col{ position:sticky; left:0; z-index:3; background:#fff; }
+    thead .sticky-col{ background:var(--header); z-index:4; }
+    td[contenteditable="true"]{ outline:none; }
+    td[contenteditable="true"]:focus{ box-shadow: inset 0 0 0 2px #4c9ffe33; }
+    td.num, th.num{ text-align:center; }
+
+    col.col-nogabals { width: 90px; }
+    col.col-formula  { width: 160px; }
+    col.col-small    { width: 70px; }
+    col.col-cits     { width: 320px; }
+  </style>
+</head>
+<body>
+
+  <div class="formCard">
+    <div class="gridForm">
+      <label for="fNog">Nogabala numurs</label>
+      <input id="fNog" type="number" min="1" step="1" placeholder="piem. 5 vai 44" />
+
+      <label for="fFormula">Sastāvs</label>
+      <input id="fFormula" type="text" />
+
+      <label for="fH1">Augstums 1. sugai (H)</label>
+      <input id="fH1" type="text" placeholder="piem. 12" />
+
+      <label for="fD1">Diametrs 1. sugai (D)</label>
+      <input id="fD1" type="text" placeholder="piem. 25" />
+
+      <label for="fH2">Augstums 2. sugai (H2)</label>
+      <input id="fH2" type="text" />
+
+      <label for="fD2">Diametrs 2. sugai (D2)</label>
+      <input id="fD2" type="text" />
+
+      <label for="fH3">Augstums 3. sugai (H3)</label>
+      <input id="fH3" type="text" />
+
+      <label for="fD3">Diametrs 3. sugai (D3)</label>
+      <input id="fD3" type="text" />
+
+      <label for="fG">G</label>
+      <input id="fG" type="text" />
+
+      <label for="fCits">Papildu info</label>
+      <input id="fCits" type="text" />
+    </div>
+
+    <div class="formActions">
+      <button id="btnAdd">Pievienot tabulai</button>
+      <button id="btnClearForm" type="button">Notīrīt ievadi</button>
+      <span class="note">Tabula automātiski izaugs līdz lielākajam nogabala numuram.</span>
+    </div>
+  </div>
+
+  <div class="toolbar">
+    <div class="pdfNameWrap">
+      <label for="pdfName">PDF nosaukums:</label>
+      <input id="pdfName" type="text" placeholder="piem. nogabali_2026-03-04" />
+    </div>
+    <button id="btnPdf">Saglabāt PDF</button>
+    <button id="btnClearAll">Notīrīt visu</button>
+  </div>
+
+  <div class="wrap">
+    <table id="grid">
+      <colgroup>
+        <col class="col-nogabals">
+        <col class="col-formula">
+        <col class="col-small">
+        <col class="col-small">
+        <col class="col-small">
+        <col class="col-small">
+        <col class="col-small">
+        <col class="col-small">
+        <col class="col-small">
+        <col class="col-cits">
+      </colgroup>
+      <thead>
+        <tr>
+          <th class="sticky-col num">nogabals</th>
+          <th>sastāva formula</th>
+          <th class="num">H</th>
+          <th class="num">D</th>
+          <th class="num">H2.</th>
+          <th class="num">D2.</th>
+          <th class="num">H3.</th>
+          <th class="num">D3</th>
+          <th class="num">G</th>
+          <th>Cits info</th>
+        </tr>
+      </thead>
+      <tbody id="tbody"></tbody>
+    </table>
+  </div>
+
+<script>
+  const COLS = [
+    { key:"nogabals", label:"nogabals" },
+    { key:"formula",  label:"sastāva formula" },
+    { key:"H",  label:"H" },
+    { key:"D",  label:"D" },
+    { key:"H2", label:"H2." },
+    { key:"D2", label:"D2." },
+    { key:"H3", label:"H3." },
+    { key:"D3", label:"D3" },
+    { key:"G",  label:"G" },
+    { key:"cits", label:"Cits info" },
+  ];
+
+  // State: { maxNogabals: number, rows: { [n]: rowObj } }
+  const STORAGE_KEY = "nogabalu_tabula_dynamic_rows_v2_colored_units";
+
+  const tbody = document.getElementById("tbody");
+  const f = (id) => document.getElementById(id);
+
+  let state = loadState() || { maxNogabals: 0, rows: {} };
+
+  function loadState(){
+    try{
+      const raw = localStorage.getItem(STORAGE_KEY);
+      return raw ? JSON.parse(raw) : null;
+    }catch{ return null; }
+  }
+  function saveState(){
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  }
+
+  function ensureMax(n){
+    if(n > state.maxNogabals) state.maxNogabals = n;
+  }
+
+  function getRow(n){
+    if(!state.rows[n]){
+      state.rows[n] = {
+        nogabals: n,
+        formula: "",
+        H: "", D: "", H2: "", D2: "", H3: "", D3: "",
+        G: "",
+        cits: ""
+      };
+    }
+    return state.rows[n];
+  }
+
+  function render(){
+    tbody.innerHTML = "";
+    for(let n=1; n<=state.maxNogabals; n++){
+      const row = getRow(n);
+      const tr = document.createElement("tr");
+
+      COLS.forEach((col) => {
+        const td = document.createElement("td");
+        td.dataset.n = String(n);
+        td.dataset.k = col.key;
+
+        if(col.key === "nogabals"){
+          td.textContent = n;
+          td.className = "sticky-col num";
+        }else{
+          td.contentEditable = "true";
+          td.textContent = row[col.key] ?? "";
+          if(["H","D","H2","D2","H3","D3","G"].includes(col.key)) td.classList.add("num");
+        }
+        tr.appendChild(td);
+      });
+
+      tbody.appendChild(tr);
+    }
+  }
+
+  // Manual edits in table
+  tbody.addEventListener("input", (e) => {
+    const td = e.target.closest("td");
+    if(!td) return;
+    const n = Number(td.dataset.n);
+    const k = td.dataset.k;
+    if(!Number.isFinite(n) || !k || k === "nogabals") return;
+
+    const row = getRow(n);
+    row[k] = td.textContent;
+    ensureMax(n);
+    saveState();
+  });
+
+  function clearForm(){
+    ["fNog","fFormula","fH1","fD1","fH2","fD2","fH3","fD3","fG","fCits"].forEach(id => f(id).value = "");
+    f("fFormula").focus();
+  }
+
+  document.getElementById("btnAdd").addEventListener("click", () => {
+    const n = Number(f("fNog").value);
+    if(!Number.isFinite(n) || n < 1){
+      alert("Ievadi derīgu Nogabala numuru (piem. 5 vai 44).");
+      return;
+    }
+
+    const row = getRow(n);
+    row.formula = f("fFormula").value.trim();
+    row.H = f("fH1").value.trim();
+    row.D = f("fD1").value.trim();
+    row.H2 = f("fH2").value.trim();
+    row.D2 = f("fD2").value.trim();
+    row.H3 = f("fH3").value.trim();
+    row.D3 = f("fD3").value.trim();
+    row.G = f("fG").value.trim();
+    row.cits = f("fCits").value.trim();
+
+    ensureMax(n);
+    saveState();
+    render();
+
+    const rowEl = tbody.querySelector(`tr:nth-child(${n})`);
+    if(rowEl) rowEl.scrollIntoView({ behavior:"smooth", block:"center" });
+
+    clearForm();
+  });
+
+  document.getElementById("btnClearForm").addEventListener("click", () => clearForm());
+
+  document.getElementById("btnClearAll").addEventListener("click", () => {
+    if(!confirm("Tiešām notīrīt visu?")) return;
+    state = { maxNogabals: 0, rows: {} };
+    saveState();
+    render();
+  });
+
+  function sanitizeFileName(name){
+    let s = (name || "").trim();
+    if(!s) return "";
+    s = s.replace(/[\\/:*?"<>|]+/g, "_").replace(/\s+/g, " ").trim();
+    return s;
+  }
+
+  // ===== Helpers for units in PDF =====
+  function withUnit(val, unit){
+    const s = String(val ?? "").trim();
+    if(!s) return "";
+    // If already ends with unit (case-insensitive), don't duplicate
+    const u = unit.trim().toLowerCase();
+    if(s.toLowerCase().endsWith(u)) return s;
+    return s + " " + unit;
+  }
+
+  // ===== PDF export: colors + units + wrap + A4 fit =====
+  document.getElementById("btnPdf").addEventListener("click", () => {
+    const { jsPDF } = window.jspdf;
+
+    // A4 landscape
+    const doc = new jsPDF({ orientation:"landscape", unit:"mm", format:"a4" });
+
+    const head = [COLS.map(c => c.label)];
+
+    // Build body with units added ONLY in PDF
+    const body = [];
+    for(let n=1; n<=state.maxNogabals; n++){
+      const row = getRow(n);
+      body.push([
+        row.nogabals,
+        row.formula,
+
+        withUnit(row.H,  "m"),
+        withUnit(row.D,  "cm"),
+
+        withUnit(row.H2, "m"),
+        withUnit(row.D2, "cm"),
+
+        withUnit(row.H3, "m"),
+        withUnit(row.D3, "cm"),
+
+        row.G ?? "",
+        row.cits ?? ""
+      ]);
+    }
+
+    doc.setFont("helvetica", "normal");
+    doc.setFontSize(10);
+    doc.text("Nogabalu tabula", 14, 10);
+
+    // Column widths that fit A4 landscape with 10mm margins (<= ~277mm)
+    const colW = [18, 40, 14, 14, 14, 14, 14, 14, 14, 111]; // total 267
+
+    doc.autoTable({
+      startY: 14,
+      head,
+      body,
+      theme: "grid",
+      margin: { left: 10, right: 10 },
+
+      styles: {
+        fontSize: 8,
+        cellPadding: 1.8,
+        lineWidth: 0.1,
+        lineColor: 0,
+        overflow: "linebreak",   // WRAP
+        valign: "top"
+      },
+
+      // header styling (optional)
+      headStyles: {
+        fontStyle: "bold",
+        fillColor: [20, 170, 140], // teal header like screenshot
+        textColor: 255
+      },
+
+      // Prevent weird "spaced-out" text: left align body
+      bodyStyles: { halign: "left" },
+
+      // Column colors + widths
+      columnStyles: {
+        0: { cellWidth: colW[0], halign:"center", fillColor:[235,235,235] }, // nogabals
+        1: { cellWidth: colW[1], halign:"left",   fillColor:[245,245,245] }, // sastāvs
+
+        2: { cellWidth: colW[2], halign:"center", fillColor:[220,240,255] }, // H (m)
+        3: { cellWidth: colW[3], halign:"center", fillColor:[220,255,220] }, // D (cm)
+
+        4: { cellWidth: colW[4], halign:"center", fillColor:[220,240,255] }, // H2 (m)
+        5: { cellWidth: colW[5], halign:"center", fillColor:[220,255,220] }, // D2 (cm)
+
+        6: { cellWidth: colW[6], halign:"center", fillColor:[220,240,255] }, // H3 (m)
+        7: { cellWidth: colW[7], halign:"center", fillColor:[220,255,220] }, // D3 (cm)
+
+        8: { cellWidth: colW[8], halign:"center", fillColor:[255,240,200] }, // G
+        9: { cellWidth: colW[9], halign:"left",   fillColor:[250,250,250], overflow:"linebreak" } // Cits info wrap
+      }
+    });
+
+    const userName = sanitizeFileName(document.getElementById("pdfName").value);
+    const fallback = `tabula_${new Date().toISOString().slice(0,10)}`;
+    doc.save((userName || fallback) + ".pdf");
+  });
+
+  // init
+  render();
+  saveState();
+</script>
+
+</body>
+</html>
